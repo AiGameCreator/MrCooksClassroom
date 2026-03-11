@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Classroom Crawler 3D: Mr. Cook</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Anton&family=Special+Elite&display=swap');
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Special Elite', cursive;
+            color: white;
+            user-select: none;
+        }
+
+        canvas { display: block; }
+
+        .ui-header-font {
+            font-family: 'Anton', sans-serif;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        #ui-layer {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .meter-container {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 250px;
+            pointer-events: auto;
+        }
+
+        .meter-bar {
+            height: 20px;
+            background: rgba(50, 0, 0, 0.5);
+            border: 2px solid #555;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #boredom-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(to right, #ff9900, #ff0000);
+            box-shadow: 0 0 15px rgba(255, 0, 0, 0.5);
+        }
+
+        #stats {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            text-align: right;
+        }
+
+        #dopamine-val {
+            font-size: 2.5rem;
+            color: #00ff00;
+            text-shadow: 0 0 10px rgba(0, 255, 0, 0.8);
+        }
+
+        #lives-val {
+            color: #ff4444;
+            font-size: 1.2rem;
+            margin-top: 5px;
+        }
+
+        .overlay-screen {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.98);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            text-align: center;
+        }
+
+        .hidden { display: none !important; }
+
+        #vignette {
+            position: fixed;
+            inset: 0;
+            box-shadow: inset 0 0 350px rgba(0,0,0,1);
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .control-key {
+            background: #333;
+            border: 2px solid #666;
+            border-radius: 4px;
+            padding: 5px 15px;
+            font-family: monospace;
+            display: inline-block;
+            margin: 0 5px;
+        }
+
+        input {
+            background: #111;
+            border: 2px solid #444;
+            color: white;
+            padding: 10px;
+            font-family: inherit;
+            text-align: center;
+            outline: none;
+        }
+        input:focus { border-color: #ff0000; }
+        
+        #name-error {
+            color: #ff4444;
+            font-size: 0.75rem;
+            margin-top: 0.5rem;
+            height: 1rem;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="vignette"></div>
+
+    <div id="ui-layer">
+        <div class="meter-container">
+            <div class="text-xs mb-1 tracking-widest text-red-500 font-bold ui-header-font">BOREDOM METER</div>
+            <div class="meter-bar">
+                <div id="boredom-fill"></div>
+            </div>
+            <div class="text-[10px] text-gray-400 mt-1 uppercase">Stay awake. Stay hidden. Survive.</div>
+        </div>
+
+        <div id="stats">
+            <div class="text-xs text-green-500 uppercase tracking-tighter ui-header-font">Dopamine</div>
+            <div id="dopamine-val">0</div>
+            <div id="lives-val" class="ui-header-font">CHANCES: 2</div>
+        </div>
+    </div>
+
+    <div id="start-screen" class="overlay-screen">
+        <h1 class="ui-header-font text-8xl mb-6 text-white text-center">MR. COOK'S<br>MATH CLASS</h1>
+        <div class="flex flex-col gap-2 mb-8">
+            <label class="text-xs uppercase text-gray-500">Student Name:</label>
+            <input type="text" id="playerNameInput" maxlength="12" placeholder="Required..." value="">
+            <div id="name-error"></div>
+        </div>
+        <button onclick="showControls()" class="px-12 py-4 bg-red-900 hover:bg-red-700 border-2 border-red-500 rounded text-xl uppercase tracking-widest transition-all ui-header-font">Enter Classroom</button>
+    </div>
+
+    <div id="controls-screen" class="overlay-screen hidden">
+        <h2 class="ui-header-font text-6xl mb-8 text-white">CLASS RULES</h2>
+        <div class="space-y-6 text-left max-w-md text-gray-300 mb-10">
+            <p><span class="control-key">SPACEBAR</span> <b>HOLD</b> to play games on your laptop.</p>
+            <p><span class="control-key">SPACEBAR</span> <b>RELEASE</b> to pretend to work on math.</p>
+            <p class="text-red-400"><b>CHANCES:</b> You have 2 chances. Get caught twice, and you're sent to the office.</p>
+            <p class="text-yellow-400"><b>CAUGHT:</b> If caught once, your name goes on the board under "ON GAMES".</p>
+        </div>
+        <button onclick="initGame()" class="px-12 py-4 bg-white text-black font-bold text-xl uppercase tracking-widest transition-all ui-header-font hover:bg-gray-300">Start Working</button>
+    </div>
+
+    <div id="end-screen" class="overlay-screen hidden">
+        <h2 id="end-title" class="ui-header-font text-9xl mb-4 text-red-600"></h2>
+        <p id="end-msg" class="text-xl italic mb-10 text-gray-400 px-6"></p>
+        <button onclick="location.reload()" class="px-10 py-3 bg-white text-black font-bold uppercase hover:bg-gray-300 ui-header-font">Restart</button>
+    </div>
+
+    <script>
+        let scene, camera, renderer, cook, laptopScreen, ceilingLight, whiteboard;
+        let boredom = 0, dopamine = 0, lives = 2, isPlaying = false, isGameOver = false, gameStarted = false;
+        let armL, armR, legL, legR, browL, browR, mouth;
+        let gameTexture, mathTexture;
+        let playerName = "";
+        let cookStatusSprite;
+        let students = [];
+        const WIN_DOPAMINE = 500;
+        
+        const clock = new THREE.Clock();
+        let cookTargetPos = new THREE.Vector3(0, 0, -6);
+        let cookLookingAtPlayer = false;
+
+        function showControls() {
+            const input = document.getElementById('playerNameInput').value.trim();
+            if (!input) {
+                document.getElementById('name-error').innerText = "Please enter your name to proceed.";
+                return;
+            }
+            playerName = input;
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('controls-screen').classList.remove('hidden');
+        }
+
+        function createFloorTexture() {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 256; canvas.height = 256;
+            ctx.fillStyle = '#1a1a1a';
+            ctx.fillRect(0, 0, 256, 256);
+            ctx.strokeStyle = '#2a2a2a';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(0, 0, 256, 256);
+            // Add some noise for a "dirty tile" look
+            for(let i = 0; i < 20; i++) {
+                ctx.fillStyle = 'rgba(255,255,255,0.02)';
+                ctx.fillRect(Math.random()*256, Math.random()*256, 20, 20);
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(10, 10);
+            return tex;
+        }
+
+        function createCookShirtTexture() {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 512; canvas.height = 512;
+            // Base shirt color
+            ctx.fillStyle = '#1e3a8a';
+            ctx.fillRect(0, 0, 512, 512);
+            
+            // Collar
+            ctx.fillStyle = '#172554';
+            ctx.beginPath();
+            ctx.moveTo(200, 0); ctx.lineTo(256, 100); ctx.lineTo(312, 0);
+            ctx.fill();
+
+            // Pocket
+            ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+            ctx.strokeRect(320, 200, 80, 100);
+
+            // Belt Line
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 480, 512, 32);
+
+            // School Logo
+            ctx.font = 'bold 36px Arial';
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+            ctx.textAlign = 'center';
+            ctx.fillText('FLOREY', 256, 120);
+            
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function createLaptopTexture(text, bgColor, textColor) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 256; canvas.height = 128;
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(0, 0, 256, 128);
+            ctx.font = 'bold 30px Courier New';
+            ctx.fillStyle = textColor;
+            ctx.textAlign = 'center';
+            ctx.fillText(text, 128, 75);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function createWhiteboardTexture(isShamed = false) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 512; canvas.height = 256;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, 512, 256);
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 10;
+            ctx.strokeRect(0, 0, 512, 256);
+            ctx.font = '32px "Courier New"';
+            ctx.fillStyle = '#000000';
+            ctx.fillText("MATH 101: CALCULUS?", 50, 60);
+            ctx.fillText("2 + 2 = 5?", 50, 110);
+            
+            if(isShamed) {
+                ctx.fillStyle = '#ff0000';
+                ctx.font = 'bold 36px "Courier New"';
+                ctx.fillText(`ON GAMES:`, 50, 180);
+                ctx.font = 'bold 44px "Courier New"';
+                ctx.fillText(`${playerName.toUpperCase()}`, 50, 225);
+            } else {
+                ctx.fillText("x = (-b ± √(b²-4ac)) / 2a", 50, 160);
+                ctx.fillText("DO NOT PLAY GAMES", 50, 210);
+            }
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function createStatusSprite(text) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 512; canvas.height = 128;
+            ctx.fillStyle = 'rgba(0,0,0,0.6)';
+            if (ctx.roundRect) ctx.roundRect(0, 0, 512, 128, 20); else ctx.fillRect(0,0,512,128);
+            ctx.fill();
+            ctx.font = 'bold 36px Arial';
+            ctx.fillStyle = 'white';
+            ctx.textAlign = 'center';
+            ctx.fillText(text, 256, 75);
+            const tex = new THREE.CanvasTexture(canvas);
+            const mat = new THREE.SpriteMaterial({ map: tex });
+            const sprite = new THREE.Sprite(mat);
+            sprite.scale.set(1.5, 0.4, 1);
+            return sprite;
+        }
+
+        function createEye() {
+            const group = new THREE.Group();
+            const white = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), new THREE.MeshBasicMaterial({color: 0xffffff}));
+            const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), new THREE.MeshBasicMaterial({color: 0x000000}));
+            pupil.position.z = 0.03;
+            group.add(white);
+            group.add(pupil);
+            return group;
+        }
+
+        function initGame() {
+            document.getElementById('controls-screen').classList.add('hidden');
+            gameStarted = true;
+            
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x000000);
+            scene.fog = new THREE.Fog(0x000000, 1, 15);
+
+            camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 1.25, 2.5); 
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            document.body.appendChild(renderer.domElement);
+
+            gameTexture = createLaptopTexture("GAMING...", "#00ff00", "#000000");
+            mathTexture = createLaptopTexture("2 + 2 = 4", "#f0f0f0", "#111111");
+
+            scene.add(new THREE.AmbientLight(0x222222, 0.8));
+            ceilingLight = new THREE.PointLight(0xffffff, 1.5, 25);
+            ceilingLight.position.set(0, 3.8, 0);
+            ceilingLight.castShadow = true;
+            scene.add(ceilingLight);
+
+            const wallMat = new THREE.MeshStandardMaterial({ color: 0x222222 });
+            const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({ map: createFloorTexture() }));
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), wallMat);
+            ceiling.position.y = 4;
+            ceiling.rotation.x = Math.PI / 2;
+            scene.add(ceiling);
+
+            whiteboard = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), new THREE.MeshBasicMaterial({ map: createWhiteboardTexture() }));
+            whiteboard.position.set(0, 2, -9.95);
+            scene.add(whiteboard);
+
+            const backWall = new THREE.Mesh(new THREE.PlaneGeometry(20, 4), wallMat);
+            backWall.position.set(0, 2, -10);
+            scene.add(backWall);
+
+            const skinMat = new THREE.MeshStandardMaterial({ color: 0xd2b48c });
+            const hairColors = [0x4b2d1f, 0x222222, 0xd4af37, 0x6e4a34];
+            
+            for(let x = -5; x <= 5; x += 2.5) {
+                for(let z = -6; z <= 2; z += 3) {
+                    if (Math.abs(x) < 0.1 && z > 1) continue; 
+                    const studentGroup = new THREE.Group();
+                    studentGroup.position.set(x, 0, z);
+                    
+                    // Chair
+                    const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.5), new THREE.MeshStandardMaterial({color: 0x2a1a0a}));
+                    chairSeat.position.set(0, 0.45, 0.5); studentGroup.add(chairSeat);
+                    const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 0.05), new THREE.MeshStandardMaterial({color: 0x2a1a0a}));
+                    chairBack.position.set(0, 0.75, 0.75); studentGroup.add(chairBack);
+                    
+                    // Desk
+                    const sDesk = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.05, 0.6), new THREE.MeshStandardMaterial({color: 0x3a2a1a}));
+                    sDesk.position.y = 0.8; studentGroup.add(sDesk);
+                    
+                    // Body
+                    const body = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.7, 0.25), new THREE.MeshStandardMaterial({color: 0x224422}));
+                    body.position.set(0, 0.45, 0.5); studentGroup.add(body);
+                    
+                    // Arms on desk
+                    const sArmL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.4), skinMat);
+                    sArmL.position.set(-0.25, 0.84, 0.3); studentGroup.add(sArmL);
+                    const sArmR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.4), skinMat);
+                    sArmR.position.set(0.25, 0.84, 0.3); studentGroup.add(sArmR);
+
+                    const headContainer = new THREE.Group();
+                    headContainer.position.set(0, 0.9, 0.5); studentGroup.add(headContainer);
+                    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), skinMat);
+                    headContainer.add(head);
+                    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 12, 0, Math.PI*2, 0, Math.PI*0.6), new THREE.MeshStandardMaterial({color: hairColors[Math.floor(Math.random()*hairColors.length)]}));
+                    hair.position.y = 0.02; headContainer.add(hair);
+                    const eyeL = createEye(); eyeL.position.set(-0.06, 0.02, 0.15); headContainer.add(eyeL);
+                    const eyeR = createEye(); eyeR.position.set(0.06, 0.02, 0.15); headContainer.add(eyeR);
+                    scene.add(studentGroup);
+                    students.push({ group: studentGroup, head: headContainer, initialZ: z });
+                }
+            }
+
+            const playerDesk = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 0.8), new THREE.MeshStandardMaterial({ color: 0x1a110a }));
+            playerDesk.position.set(0, 0.8, 1.5); scene.add(playerDesk);
+            const laptopBase = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 0.35), new THREE.MeshStandardMaterial({ color: 0x111111 }));
+            laptopBase.position.set(0, 0.85, 1.6); scene.add(laptopBase);
+            laptopScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.3), new THREE.MeshBasicMaterial({ map: mathTexture }));
+            laptopScreen.position.set(0, 1.05, 1.45); laptopScreen.rotation.x = -0.25; scene.add(laptopScreen);
+
+            cook = new THREE.Group();
+            const cHead = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), skinMat);
+            cHead.position.y = 1.95; cook.add(cHead);
+
+            const glassGeo = new THREE.TorusGeometry(0.06, 0.005, 8, 16);
+            const glassMat = new THREE.MeshBasicMaterial({color: 0x000000});
+            const frameL = new THREE.Mesh(glassGeo, glassMat); frameL.position.set(-0.08, 1.98, 0.25); cook.add(frameL);
+            const frameR = new THREE.Mesh(glassGeo, glassMat); frameR.position.set(0.08, 1.98, 0.25); cook.add(frameR);
+            const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.01, 0.01), glassMat); bridge.position.set(0, 1.98, 0.26); cook.add(bridge);
+
+            const browGeo = new THREE.BoxGeometry(0.1, 0.02, 0.02);
+            const browMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            browL = new THREE.Mesh(browGeo, browMat); browL.position.set(-0.09, 2.08, 0.24); cook.add(browL);
+            browR = new THREE.Mesh(browGeo, browMat); browR.position.set(0.09, 2.08, 0.24); cook.add(browR);
+
+            const mouthGeo = new THREE.TorusGeometry(0.06, 0.01, 8, 12, Math.PI);
+            mouth = new THREE.Mesh(mouthGeo, new THREE.MeshBasicMaterial({ color: 0x000000 }));
+            mouth.position.set(0, 1.83, 0.24); 
+            cook.add(mouth);
+
+            const beard = new THREE.Mesh(new THREE.SphereGeometry(0.23, 16, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+            beard.position.y = 1.95; beard.rotation.x = 0.2; cook.add(beard);
+            
+            const fatTorso = new THREE.Mesh(new THREE.SphereGeometry(0.5, 32, 32), new THREE.MeshStandardMaterial({ map: createCookShirtTexture() }));
+            fatTorso.scale.set(1.2, 1.3, 1); fatTorso.position.y = 1.2; cook.add(fatTorso);
+            
+            legL = new THREE.Group();
+            const shortL = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.2, 0.25), new THREE.MeshStandardMaterial({color: 0x444444}));
+            shortL.position.y = -0.1; legL.add(shortL);
+            const skinL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.4, 0.18), skinMat);
+            skinL.position.y = -0.4; legL.add(skinL);
+            legL.position.set(-0.2, 0.7, 0); cook.add(legL);
+
+            legR = new THREE.Group();
+            const shortR = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.2, 0.25), new THREE.MeshStandardMaterial({color: 0x444444}));
+            shortR.position.y = -0.1; legR.add(shortR);
+            const skinR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.4, 0.18), skinMat);
+            skinR.position.y = -0.4; legR.add(skinR);
+            legR.position.set(0.2, 0.7, 0); cook.add(legR);
+
+            armL = new THREE.Group();
+            const sleeveL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.16), new THREE.MeshStandardMaterial({color: 0x1e3a8a}));
+            sleeveL.position.y = -0.1; armL.add(sleeveL);
+            const skinArmL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.35, 0.12), skinMat);
+            skinArmL.position.y = -0.35; armL.add(skinArmL);
+            armL.position.set(-0.6, 1.5, 0); cook.add(armL);
+
+            armR = new THREE.Group();
+            const sleeveR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.16), new THREE.MeshStandardMaterial({color: 0x1e3a8a}));
+            sleeveR.position.y = -0.1; armR.add(sleeveR);
+            const skinArmR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.35, 0.12), skinMat);
+            skinArmR.position.y = -0.35; armR.add(skinArmR);
+            armR.position.set(0.6, 1.5, 0); cook.add(armR);
+
+            cookStatusSprite = createStatusSprite("Marking Tests");
+            cookStatusSprite.position.y = 2.6; cook.add(cookStatusSprite);
+            cook.position.set(0, 0, -6); scene.add(cook);
+
+            window.addEventListener('keydown', (e) => { if(e.code === 'Space') isPlaying = true; });
+            window.addEventListener('keyup', (e) => { if(e.code === 'Space') isPlaying = false; });
+            window.addEventListener('resize', onWindowResize);
+
+            pickNewSpot();
+            gameLoop();
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function updateCookStatus(text) {
+            cook.remove(cookStatusSprite);
+            cookStatusSprite = createStatusSprite(text);
+            cookStatusSprite.position.y = 2.6;
+            cook.add(cookStatusSprite);
+        }
+
+        function pickNewSpot() {
+            if(isGameOver || !gameStarted) return;
+            const spots = [
+                {x: -7, z: -8, w: false, s: "Checking Students"}, 
+                {x: 7, z: -8, w: false, s: "Checking Students"}, 
+                {x: 0, z: -4, w: false, s: "Walking"}, 
+                {x: -1.8, z: 0.5, w: true, s: "Looking at You"}, 
+                {x: 1.8, z: 0.5, w: true, s: "Looking at You"},
+                {x: 0, z: -7, w: false, s: "Marking Tests"}
+            ];
+            let target;
+            if (isPlaying && Math.random() > 0.2) {
+                const dangerousSpots = spots.filter(s => s.w);
+                target = dangerousSpots[Math.floor(Math.random() * dangerousSpots.length)];
+            } else {
+                target = spots[Math.floor(Math.random() * spots.length)];
+            }
+            cookTargetPos.set(target.x, 0, target.z);
+            updateCookStatus(target.s);
+            const arrivalCheck = setInterval(() => {
+                if(isGameOver) { clearInterval(arrivalCheck); return; }
+                if(cook.position.distanceTo(cookTargetPos) < 0.2) {
+                    clearInterval(arrivalCheck);
+                    if(target.w) {
+                        cookLookingAtPlayer = true;
+                        updateCookStatus("WATCHING YOU");
+                        setTimeout(() => {
+                            if(isPlaying && !isGameOver) handleCaught();
+                            cookLookingAtPlayer = false;
+                            setTimeout(pickNewSpot, 1000);
+                        }, 1800);
+                    } else {
+                        setTimeout(pickNewSpot, 1200 + Math.random() * 1800);
+                    }
+                }
+            }, 100);
+        }
+
+        function handleCaught() {
+            lives--;
+            document.getElementById('lives-val').innerText = `CHANCES: ${lives}`;
+            whiteboard.material.map = createWhiteboardTexture(true);
+            if(lives <= 0) {
+                triggerGameOver("SENT OUT", `Principal's office now, ${playerName}! He found you on games twice.`);
+            } else {
+                const flash = document.createElement('div');
+                flash.style.position = 'fixed'; flash.style.inset = '0'; flash.style.background = 'red'; flash.style.opacity = '0.5'; flash.style.zIndex = '200';
+                document.body.appendChild(flash);
+                setTimeout(() => flash.remove(), 200);
+            }
+        }
+
+        function triggerGameOver(title, msg) {
+            if(isGameOver) return;
+            isGameOver = true;
+            document.getElementById('end-screen').classList.remove('hidden');
+            document.getElementById('end-title').innerText = title;
+            document.getElementById('end-msg').innerText = msg;
+            document.getElementById('end-title').className = `ui-header-font text-9xl mb-4 ${title === "SURVIVED" ? "text-green-500" : "text-red-600"}`;
+            if(title === "FAINTED") {
+                const startPos = camera.position.clone();
+                let start = null;
+                function animateFaint(timestamp) {
+                    if (!start) start = timestamp;
+                    const p = (timestamp - start) / 1000;
+                    camera.position.y = THREE.MathUtils.lerp(startPos.y, 0.35, p);
+                    camera.rotation.z = THREE.MathUtils.lerp(0, 1.2, p);
+                    if (p < 1) requestAnimationFrame(animateFaint);
+                }
+                requestAnimationFrame(animateFaint);
+            }
+        }
+
+        function gameLoop() {
+            if(isGameOver || !gameStarted) { if(renderer) renderer.render(scene, camera); return; }
+            requestAnimationFrame(gameLoop);
+            const delta = clock.getDelta();
+            const time = clock.getElapsedTime();
+
+            cook.position.lerp(cookTargetPos, 0.015);
+            
+            if (!cookLookingAtPlayer && cook.position.distanceTo(cookTargetPos) > 0.1) {
+                cook.lookAt(cookTargetPos.x, 0, cookTargetPos.z + 5);
+                legL.rotation.x = Math.sin(time * 8) * 0.4; 
+                legR.rotation.x = Math.sin(time * 8 + Math.PI) * 0.4;
+                armL.rotation.x = Math.sin(time * 8 + Math.PI) * 0.2;
+                armR.rotation.x = Math.sin(time * 8) * 0.2;
+                browL.rotation.z = THREE.MathUtils.lerp(browL.rotation.z, 0, 0.1);
+                browR.rotation.z = THREE.MathUtils.lerp(browR.rotation.z, 0, 0.1);
+            } else if (cookLookingAtPlayer) {
+                cook.lookAt(camera.position.x, 0, camera.position.z);
+                legL.rotation.x = 0; legR.rotation.x = 0;
+                armL.rotation.x = 0; armR.rotation.x = 0;
+                browL.rotation.z = THREE.MathUtils.lerp(browL.rotation.z, -0.4, 0.2);
+                browR.rotation.z = THREE.MathUtils.lerp(browR.rotation.z, 0.4, 0.2);
+            }
+            cook.rotation.x = 0; cook.rotation.z = 0;
+
+            students.forEach(s => {
+                if (cookLookingAtPlayer) {
+                    const angleToPlayer = Math.atan2(0 - s.group.position.x, 1.5 - s.group.position.z);
+                    s.head.rotation.y = THREE.MathUtils.lerp(s.head.rotation.y, angleToPlayer, 0.1);
+                } else {
+                    s.head.rotation.y = THREE.MathUtils.lerp(s.head.rotation.y, Math.PI, 0.05);
+                }
+            });
+
+            if(isPlaying) {
+                boredom = Math.max(0, boredom - 8 * delta);
+                laptopScreen.material.map = gameTexture;
+                camera.position.y = THREE.MathUtils.lerp(camera.position.y, 1.15, 0.05); 
+                dopamine += 10 * delta;
+                if(dopamine >= WIN_DOPAMINE) {
+                    dopamine = WIN_DOPAMINE;
+                    triggerGameOver("SURVIVED", `The bell rings. Great work, ${playerName}!`);
+                }
+                document.getElementById('dopamine-val').innerText = Math.floor(dopamine);
+            } else {
+                boredom += 12 * delta;
+                laptopScreen.material.map = mathTexture;
+                camera.position.y = THREE.MathUtils.lerp(camera.position.y, 1.35, 0.05);
+            }
+
+            ceilingLight.color.setHex(cookLookingAtPlayer ? 0xff0000 : 0xffffff);
+            document.getElementById('boredom-fill').style.width = `${Math.min(100, boredom)}%`;
+            if(boredom >= 100) triggerGameOver("FAINTED", "You passed out from the boredom.");
+
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
